@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Aplikasi Absensi - Offline (CRUD + Absensi per Jadwal)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1976d2"/>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#f4f6f9}
+    header{background:#1976d2;color:#fff;padding:14px;text-align:center}
+    nav{display:flex;background:#333}
+    nav button{flex:1;padding:12px;border:0;color:#fff;background:#333;cursor:pointer}
+    nav button.active{background:#1976d2}
+    main{padding:14px}
+    .card{background:#fff;padding:12px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.08);margin-bottom:12px}
+    input,select,textarea{width:100%;padding:8px;margin:6px 0;box-sizing:border-box;border:1px solid #ddd;border-radius:4px}
+    table{width:100%;border-collapse:collapse;margin-top:8px}
+    th,td{border:1px solid #ddd;padding:8px;text-align:center;font-size:13px}
+    th{background:#1976d2;color:#fff}
+    .btn{padding:8px 10px;border:0;border-radius:6px;cursor:pointer}
+    .btn.save{background:#1976d2;color:#fff}
+    .btn.edit{background:#0288d1;color:#fff}
+    .btn.del{background:#d32f2f;color:#fff}
+    .status-btn{padding:6px;border-radius:6px;border:0;cursor:pointer;margin:2px}
+    .s-hadir{background:#4caf50;color:#fff}
+    .s-izin{background:#ffa000;color:#fff}
+    .s-sakit{background:#0288d1;color:#fff}
+    .s-alfa{background:#d32f2f;color:#fff}
+    .row{display:flex;gap:8px}
+    .col{flex:1}
+    @media(max-width:560px){.row{flex-direction:column}}
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+  <header><h2>📘 Aplikasi Absensi - Offline</h2></header>
+  <nav>
+    <button class="active" onclick="openTab('tabSiswa',this)">👨‍🎓 Data Siswa</button>
+    <button onclick="openTab('tabJadwal',this)">📅 Jadwal Guru</button>
+    <button onclick="openTab('tabAbsensi',this)">✅ Absensi per Jadwal</button>
+    <button onclick="openTab('tabRekap',this)">📊 Rekap & Ekspor</button>
+  </nav>
+
+  <main>
+    <!-- DATA SISWA -->
+    <section id="tabSiswa" class="card">
+      <h3>Data Siswa (CRUD)</h3>
+      <form id="formSiswa" onsubmit="saveSiswa(event)">
+        <input type="hidden" id="siswaIndex" />
+        <div class="row">
+          <div class="col"><input id="nis" placeholder="NIS (mis. 101)" required></div>
+          <div class="col"><input id="nama" placeholder="Nama Lengkap" required></div>
+        </div>
+        <div class="row">
+          <div class="col"><input id="kelas" placeholder="Kelas (mis. X IPA 1)" required></div>
+          <div class="col"><button class="btn save" type="submit">Simpan Siswa</button></div>
+        </div>
+      </form>
+
+      <div style="margin-top:8px">
+        <h4>Daftar Siswa</h4>
+        <table>
+          <thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Aksi</th></tr></thead>
+          <tbody id="tableSiswa"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- JADWAL GURU -->
+    <section id="tabJadwal" class="card" style="display:none">
+      <h3>Jadwal Guru (CRUD)</h3>
+      <form id="formJadwal" onsubmit="saveJadwal(event)">
+        <input type="hidden" id="jadwalIndex" />
+        <div class="row">
+          <div class="col"><input id="namaGuru" placeholder="Nama Guru (mis. Bpk. Agus)" required></div>
+          <div class="col">
+            <select id="hari">
+              <option>Senin</option><option>Selasa</option><option>Rabu</option><option>Kamis</option><option>Jumat</option><option>Sabtu</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="col"><input id="mapel" placeholder="Mata Pelajaran" required></div>
+          <div class="col"><input id="kelasJadwal" placeholder="Kelas (mis. X IPA 1)" required></div>
+        </div>
+        <div class="row">
+          <div class="col"><input id="jam" placeholder="Jam (mis. 07:00-08:30)" required></div>
+          <div class="col"><button class="btn save" type="submit">Simpan Jadwal</button></div>
+        </div>
+      </form>
+
+      <div style="margin-top:8px">
+        <h4>Daftar Jadwal</h4>
+        <table>
+          <thead><tr><th>No</th><th>Guru</th><th>Hari</th><th>Mapel</th><th>Kelas</th><th>Jam</th><th>Aksi</th></tr></thead>
+          <tbody id="tableJadwal"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ABSENSI -->
+    <section id="tabAbsensi" class="card" style="display:none">
+      <h3>Absensi Siswa (Per Jadwal)</h3>
+      <div class="row">
+        <div class="col">
+          <label>Pilih Guru</label>
+          <select id="filterGuru" onchange="populateJadwalForGuru()"><option value="">-- Pilih Guru --</option></select>
+        </div>
+        <div class="col">
+          <label>Pilih Jadwal</label>
+          <select id="selectJadwal"><option value="">-- Pilih Jadwal --</option></select>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Tanggal</label><input type="date" id="absenTanggal" /></div>
+        <div class="col" style="align-self:end"><button class="btn save" onclick="tampilkanDaftarSiswa()">Tampilkan Daftar Siswa</button></div>
+      </div>
+
+      <div id="absensiArea" style="margin-top:12px; display:none">
+        <h4>Daftar Siswa untuk kelas: <span id="absensiKelas"></span></h4>
+        <table>
+          <thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Status</th></tr></thead>
+          <tbody id="tableAbsensi"></tbody>
+        </table>
+        <div style="margin-top:8px">
+          <button class="btn save" onclick="simpanAbsensi()">Simpan Absensi</button>
+          <button class="btn" onclick="resetAbsensi()">Batal</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- REKAP -->
+    <section id="tabRekap" class="card" style="display:none">
+      <h3>Rekap Absensi & Ekspor</h3>
+      <div class="row">
+        <div class="col"><label>Filter Guru</label><select id="rekapGuru"><option value="">Semua Guru</option></select></div>
+        <div class="col"><label>Filter Mapel</label><select id="rekapMapel"><option value="">Semua Mapel</option></select></div>
+      </div>
+      <div class="row">
+        <div class="col"><label>Dari</label><input type="date" id="rekapFrom" /></div>
+        <div class="col"><label>Sampai</label><input type="date" id="rekapTo" /></div>
+      </div>
+      <div style="margin-top:8px">
+        <button class="btn save" onclick="renderRekap()">Tampilkan Rekap</button>
+        <button class="btn" onclick="exportRekapToExcel()">Ekspor ke Excel</button>
+      </div>
+
+      <div style="margin-top:12px">
+        <table>
+          <thead><tr><th>No</th><th>Tanggal</th><th>Guru</th><th>Mapel</th><th>Kelas</th><th>Nama Siswa</th><th>NIS</th><th>Status</th></tr></thead>
+          <tbody id="tableRekap"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+<script>
+// Helpers
+function getData(key){ try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []} }
+function setData(key, val){ localStorage.setItem(key, JSON.stringify(val)) }
+
+// Keys
+const SISWA_KEY = 'db_siswa_v2';
+const JADWAL_KEY = 'db_jadwal_v2';
+const ABSENSI_KEY = 'db_absensi_v2';
+
+// Tab
+function openTab(id, btn){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('main section').forEach(s=>s.style.display='none');
+  document.getElementById(id).style.display='block';
+  // refresh selects/lists
+  refreshGuruSelects();
+  if(id==='tabSiswa') renderSiswa();
+  if(id==='tabJadwal') renderJadwal();
+  if(id==='tabAbsensi') { renderJadwal(); renderSiswa(); populateGuruFilter(); populateJadwalFilter(); }
+  if(id==='tabRekap') { populateRekapFilters(); renderRekap(); }
+}
+
+// Siswa CRUD
+function saveSiswa(e){
+  if(e) e.preventDefault();
+  const idx = document.getElementById('siswaIndex').value;
+  const nis = document.getElementById('nis').value.trim();
+  const nama = document.getElementById('nama').value.trim();
+  const kelas = document.getElementById('kelas').value.trim();
+  if(!nis||!nama||!kelas) return alert('Isi semua field siswa.');
+  const arr = getData(SISWA_KEY);
+  if(idx===''){
+    if(arr.some(x=>x.nis===nis)) return alert('NIS sudah terdaftar.');
+    arr.push({nis,nama,kelas});
+  } else {
+    arr[parseInt(idx)] = {nis,nama,kelas};
+  }
+  setData(SISWA_KEY,arr);
+  document.getElementById('formSiswa').reset();
+  document.getElementById('siswaIndex').value='';
+  renderSiswa();
+  refreshGuruSelects();
+}
+
+// render siswa table
+function renderSiswa(){
+  const arr = getData(SISWA_KEY);
+  const tb = document.getElementById('tableSiswa');
+  tb.innerHTML='';
+  arr.forEach((s,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${i+1}</td><td>${s.nis}</td><td>${s.nama}</td><td>${s.kelas}</td>
+      <td>
+        <button class="btn edit" onclick="editSiswa(${i})">Edit</button>
+        <button class="btn del" onclick="deleteSiswa(${i})">Hapus</button>
+      </td>`;
+    tb.appendChild(tr);
+  });
+}
+function editSiswa(i){
+  const arr=getData(SISWA_KEY);
+  const s=arr[i];
+  document.getElementById('siswaIndex').value=i;
+  document.getElementById('nis').value=s.nis;
+  document.getElementById('nama').value=s.nama;
+  document.getElementById('kelas').value=s.kelas;
+  window.scrollTo(0,0);
+}
+function deleteSiswa(i){
+  if(!confirm('Yakin hapus siswa ini?')) return;
+  const arr=getData(SISWA_KEY);
+  arr.splice(i,1);
+  setData(SISWA_KEY,arr);
+  renderSiswa();
+}
+
+// Jadwal CRUD
+function saveJadwal(e){
+  if(e) e.preventDefault();
+  const idx=document.getElementById('jadwalIndex').value;
+  const namaGuru=document.getElementById('namaGuru').value.trim();
+  const hari=document.getElementById('hari').value;
+  const mapel=document.getElementById('mapel').value.trim();
+  const kelas=document.getElementById('kelasJadwal').value.trim();
+  const jam=document.getElementById('jam').value.trim();
+  if(!namaGuru||!mapel||!kelas||!jam) return alert('Isi semua field jadwal.');
+  const arr=getData(JADWAL_KEY);
+  if(idx==='') arr.push({namaGuru,hari,mapel,kelas,jam});
+  else arr[parseInt(idx)]={namaGuru,hari,mapel,kelas,jam};
+  setData(JADWAL_KEY,arr);
+  document.getElementById('formJadwal').reset();
+  document.getElementById('jadwalIndex').value='';
+  renderJadwal();
+  refreshGuruSelects();
+}
+function renderJadwal(){
+  const arr=getData(JADWAL_KEY);
+  const tb=document.getElementById('tableJadwal');
+  tb.innerHTML='';
+  arr.forEach((j,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${i+1}</td><td>${j.namaGuru}</td><td>${j.hari}</td><td>${j.mapel}</td><td>${j.kelas}</td><td>${j.jam}</td>
+      <td><button class="btn edit" onclick="editJadwal(${i})">Edit</button> <button class="btn del" onclick="deleteJadwal(${i})">Hapus</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+function editJadwal(i){
+  const arr=getData(JADWAL_KEY);
+  const j=arr[i];
+  document.getElementById('jadwalIndex').value=i;
+  document.getElementById('namaGuru').value=j.namaGuru;
+  document.getElementById('hari').value=j.hari;
+  document.getElementById('mapel').value=j.mapel;
+  document.getElementById('kelasJadwal').value=j.kelas;
+  document.getElementById('jam').value=j.jam;
+  window.scrollTo(0,0);
+}
+function deleteJadwal(i){
+  if(!confirm('Yakin hapus jadwal ini?')) return;
+  const arr=getData(JADWAL_KEY);
+  arr.splice(i,1);
+  setData(JADWAL_KEY,arr);
+  renderJadwal();
+  refreshGuruSelects();
+}
+
+// Refresh guru selects
+function refreshGuruSelects(){
+  const jadwals=getData(JADWAL_KEY);
+  const gurus=[...new Set(jadwals.map(j=>j.namaGuru))];
+  const selFilter=document.getElementById('filterGuru');
+  const selRekapGuru=document.getElementById('rekapGuru');
+  const selRekapMapel=document.getElementById('rekapMapel');
+  selFilter.innerHTML='<option value="">-- Pilih Guru --</option>';
+  selRekapGuru.innerHTML='<option value="">Semua Guru</option>';
+  gurus.forEach(g=>{
+    const o=document.createElement('option'); o.value=g; o.textContent=g; selFilter.appendChild(o);
+    const o2=document.createElement('option'); o2.value=g; o2.textContent=g; selRekapGuru.appendChild(o2);
+  });
+  const mapels=[...new Set(jadwals.map(j=>j.mapel))];
+  selRekapMapel.innerHTML='<option value="">Semua Mapel</option>';
+  mapels.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; selRekapMapel.appendChild(o) });
+  // also populate rekapMapel based on current jadwals
+}
+
+// Populate jadwal for selected guru
+function populateJadwalForGuru(){
+  const guru=document.getElementById('filterGuru').value;
+  const sel=document.getElementById('selectJadwal');
+  sel.innerHTML='<option value="">-- Pilih Jadwal --</option>';
+  const arr=getData(JADWAL_KEY).filter(j=>j.namaGuru===guru);
+  arr.forEach((j,i)=>{ const opt=document.createElement('option'); opt.value=JSON.stringify(j); opt.textContent=`${j.hari} - ${j.mapel} - ${j.kelas} - ${j.jam}`; sel.appendChild(opt) });
+}
+
+// Tampilkan daftar siswa untuk kelas di jadwal
+function tampilkanDaftarSiswa(){
+  const jadwalVal=document.getElementById('selectJadwal').value;
+  const tanggalInp=document.getElementById('absenTanggal').value;
+  if(!jadwalVal) return alert('Pilih jadwal terlebih dulu.');
+  if(!tanggalInp) return alert('Pilih tanggal absensi.');
+  const jadwal=JSON.parse(jadwalVal);
+  const kelas=jadwal.kelas;
+  document.getElementById('absensiKelas').textContent=kelas;
+  const siswa=getData(SISWA_KEY).filter(s=>s.kelas===kelas);
+  const tb=document.getElementById('tableAbsensi');
+  tb.innerHTML='';
+  siswa.forEach((s,i)=>{
+    const tr=document.createElement('tr');
+    tr.dataset.nis=s.nis;
+    tr.innerHTML=`<td>${i+1}</td><td>${s.nis}</td><td>${s.nama}</td>
+      <td>
+        <button class="status-btn s-hadir" onclick="setStatus(this,'Hadir')">Hadir</button>
+        <button class="status-btn s-sakit" onclick="setStatus(this,'Sakit')">Sakit</button>
+        <button class="status-btn s-izin" onclick="setStatus(this,'Izin')">Izin</button>
+        <button class="status-btn s-alfa" onclick="setStatus(this,'Alfa')">Alfa</button>
+        <span class="current-status" style="margin-left:8px;font-weight:bold">-</span>
+      </td>`;
+    tb.appendChild(tr);
+  });
+  loadExistingAbsensi();
+  document.getElementById('absensiArea').style.display='block';
+}
+
+function setStatus(btn, status){
+  const row=btn.closest('tr');
+  row.querySelector('.current-status').textContent=status;
+}
+
+// save absensi
+function simpanAbsensi(){
+  const jadwalVal=document.getElementById('selectJadwal').value;
+  const tanggal=document.getElementById('absenTanggal').value;
+  if(!jadwalVal||!tanggal) return alert('Pilih jadwal dan tanggal.');
+  const jadwal=JSON.parse(jadwalVal);
+  const rows=document.querySelectorAll('#tableAbsensi tr');
+  const records=getData(ABSENSI_KEY);
+  const absensiList=[];
+  rows.forEach(r=>{
+    const nis=r.dataset.nis;
+    const nama=r.children[2].textContent;
+    const status=r.querySelector('.current-status').textContent || '-';
+    absensiList.push({nis,nama,status});
+  });
+  const entryIndex=records.findIndex(en=>en.tanggal===tanggal && en.namaGuru===jadwal.namaGuru && en.mapel===jadwal.mapel && en.kelas===jadwal.kelas && en.jam===jadwal.jam);
+  const entry={tanggal, namaGuru:jadwal.namaGuru, hari:jadwal.hari, mapel:jadwal.mapel, kelas:jadwal.kelas, jam:jadwal.jam, absensi:absensiList};
+  if(entryIndex>=0) records[entryIndex]=entry; else records.push(entry);
+  setData(ABSENSI_KEY,records);
+  alert('Absensi tersimpan.');
+}
+
+// load existing absensi into tableAbsensi if present
+function loadExistingAbsensi(){
+  const jadwalVal=document.getElementById('selectJadwal').value;
+  const tanggal=document.getElementById('absenTanggal').value;
+  if(!jadwalVal||!tanggal) return;
+  const jadwal=JSON.parse(jadwalVal);
+  const records=getData(ABSENSI_KEY);
+  const entry=records.find(en=>en.tanggal===tanggal && en.namaGuru===jadwal.namaGuru && en.mapel===jadwal.mapel && en.kelas===jadwal.kelas && en.jam===jadwal.jam);
+  if(!entry) return;
+  document.querySelectorAll('#tableAbsensi tr').forEach(r=>{
+    const nis=r.dataset.nis;
+    const found=entry.absensi.find(a=>a.nis===nis);
+    if(found) r.querySelector('.current-status').textContent=found.status;
+  });
+}
+
+function resetAbsensi(){
+  document.getElementById('absensiArea').style.display='none';
+  document.getElementById('tableAbsensi').innerHTML='';
+  document.getElementById('selectJadwal').value='';
+  document.getElementById('filterGuru').value='';
+  document.getElementById('absenTanggal').value='';
+}
+
+// REKAP
+function populateRekapFilters(){
+  refreshGuruSelects();
+  const today=new Date().toISOString().slice(0,10);
+  document.getElementById('rekapTo').value=today;
+  const past=new Date(); past.setDate(past.getDate()-7);
+  document.getElementById('rekapFrom').value=past.toISOString().slice(0,10);
+}
+
+function renderRekap(){
+  const from=document.getElementById('rekapFrom').value;
+  const to=document.getElementById('rekapTo').value;
+  const guru=document.getElementById('rekapGuru').value;
+  const mapel=document.getElementById('rekapMapel').value;
+  const records=getData(ABSENSI_KEY).filter(r=>{
+    if(!from||!to) return false;
+    return (r.tanggal>=from && r.tanggal<=to) && (guru? r.namaGuru===guru:true) && (mapel? r.mapel===mapel:true);
+  });
+  const tb=document.getElementById('tableRekap');
+  tb.innerHTML='';
+  let idx=0;
+  records.forEach(r=>{
+    r.absensi.forEach(a=>{
+      idx++;
+      const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${idx}</td><td>${r.tanggal}</td><td>${r.namaGuru}</td><td>${r.mapel}</td><td>${r.kelas}</td><td>${a.nama}</td><td>${a.nis}</td><td>${a.status}</td>`;
+      tb.appendChild(tr);
+    });
+  });
+}
+
+// Export Rekap to Excel with signature placeholders
+function exportRekapToExcel(){
+  const from=document.getElementById('rekapFrom').value;
+  const to=document.getElementById('rekapTo').value;
+  const guru=document.getElementById('rekapGuru').value;
+  const mapel=document.getElementById('rekapMapel').value;
+  if(!from||!to) return alert('Pilih rentang tanggal.');
+  const records=getData(ABSENSI_KEY).filter(r=>(r.tanggal>=from && r.tanggal<=to) && (guru? r.namaGuru===guru:true) && (mapel? r.mapel===mapel:true));
+  const rows=[["Tanggal","Guru","Mapel","Kelas","Jam","NIS","Nama Siswa","Status"]];
+  records.forEach(r=>{ r.absensi.forEach(a=>{ rows.push([r.tanggal,r.namaGuru,r.mapel,r.kelas,r.jam,a.nis,a.nama,a.status]); }); });
+  rows.push([]);
+  rows.push(["Mengetahui:", "", "", "", "", "", "", `Tanggal: ${new Date().toISOString().slice(0,10)}`]);
+  rows.push(["Kepala Sekolah", "", "", "", "", "", "", "Guru Mata Pelajaran"]);
+  rows.push([]);
+  rows.push(["(...........................)","","","","","","","(...........................)"]);
+  const ws=XLSX.utils.aoa_to_sheet(rows);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Rekap Absensi");
+  const fileName=`Rekap_Absensi_${from}_to_${to}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+}
+
+// init on load
+document.addEventListener('DOMContentLoaded',()=>{
+  renderSiswa();
+  renderJadwal();
+  refreshGuruSelects();
+  document.getElementById('absenTanggal').value=new Date().toISOString().slice(0,10);
+  // register service worker if available
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(err=>console.log('SW error',err));
+  }
+});
+
+// Additional helper functions used earlier but defined after (to ensure availability)
+function refreshGuruSelects(){
+  const jadwals=getData(JADWAL_KEY);
+  const gurus=[...new Set(jadwals.map(j=>j.namaGuru))];
+  const selFilter=document.getElementById('filterGuru');
+  const selRekapGuru=document.getElementById('rekapGuru');
+  const selRekapMapel=document.getElementById('rekapMapel');
+  if(selFilter){ selFilter.innerHTML='<option value="">-- Pilih Guru --</option>'; }
+  if(selRekapGuru){ selRekapGuru.innerHTML='<option value="">Semua Guru</option>'; }
+  gurus.forEach(g=>{
+    if(selFilter){
+      const o=document.createElement('option'); o.value=g; o.textContent=g; selFilter.appendChild(o);
+    }
+    if(selRekapGuru){
+      const o2=document.createElement('option'); o2.value=g; o2.textContent=g; selRekapGuru.appendChild(o2);
+    }
+  });
+  const mapels=[...new Set(jadwals.map(j=>j.mapel))];
+  if(selRekapMapel){ selRekapMapel.innerHTML='<option value="">Semua Mapel</option>'; }
+  mapels.forEach(m=>{ if(selRekapMapel){ const o=document.createElement('option'); o.value=m; o.textContent=m; selRekapMapel.appendChild(o) } });
+}
+</script>
+</body>
+</html>
